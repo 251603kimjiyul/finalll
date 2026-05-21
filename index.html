@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🏊‍♂️ Swim~Swim~ 수영장 지도</title>
+    <link href="https://fonts.googleapis.com/css2?family=Dongle:wght@400;700&family=Gaegu:wght@400;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 전체 귀엽고 시원한 테마 스타일링 */
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: 'Gaegu', cursive;
+            background-color: #e0f2fe; /* 시원한 하늘색 */
+            overflow: hidden;
+        }
+
+        #header {
+            background: linear-gradient(135deg, #38bdf8, #0284c7); /* 파란색 그라데이션 */
+            color: white;
+            text-align: center;
+            padding: 10px 0;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            position: relative;
+            z-index: 10;
+        }
+
+        #header h1 {
+            margin: 0;
+            font-size: 2.5rem;
+            font-family: 'Dongle', sans-serif;
+            letter-spacing: 2px;
+        }
+
+        /* 귀여운 탭 메뉴 */
+        .tab-container {
+            display: flex;
+            justify-content: center;
+            background-color: #bae6fd;
+            padding: 5px;
+        }
+
+        .tab-button {
+            background-color: white;
+            border: 2px solid #0284c7;
+            border-radius: 20px;
+            padding: 6px 20px;
+            margin: 0 10px;
+            font-family: 'Gaegu', cursive;
+            font-size: 1.2rem;
+            font-weight: bold;
+            color: #0284c7;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .tab-button.active {
+            background-color: #0284c7;
+            color: white;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.15);
+            transform: translateY(-2px);
+        }
+
+        /* 지도 영역 - 안 보일 때를 대비해 명확한 배경색 지정 */
+        #map {
+            width: 100vw;
+            height: calc(100vh - 110px);
+            position: relative;
+            background-color: #f3f4f6;
+        }
+
+        /* 귀여운 커스텀 말풍선 스타일 */
+        .custom-overlay {
+            position: relative;
+            bottom: 50px;
+            border-radius: 15px;
+            background-color: white;
+            border: 2px solid #0284c7;
+            box-shadow: 0px 4px 10px rgba(0, 0, 0, 0.15);
+            padding: 12px;
+            font-family: 'Gaegu', cursive;
+            min-width: 180px;
+        }
+
+        .custom-overlay::after {
+            content: '';
+            position: absolute;
+            bottom: -10px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 10px 10px 0;
+            border-style: solid;
+            border-color: white transparent;
+            display: block;
+            width: 0;
+        }
+
+        .custom-overlay::before {
+            content: '';
+            position: absolute;
+            bottom: -13px;
+            left: 50%;
+            transform: translateX(-50%);
+            border-width: 11px 11px 0;
+            border-style: solid;
+            border-color: #0284c7 transparent;
+            display: block;
+            width: 0;
+            z-index: -1;
+        }
+
+        .overlay-title {
+            font-size: 1.3rem;
+            font-weight: bold;
+            color: #0369a1;
+            margin-bottom: 4px;
+        }
+
+        .overlay-phone {
+            font-size: 1rem;
+            color: #64748b;
+            margin-bottom: 8px;
+        }
+
+        .overlay-link {
+            display: inline-block;
+            background-color: #e0f2fe;
+            color: #0369a1;
+            padding: 3px 8px;
+            border-radius: 10px;
+            text-decoration: none;
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+
+        .overlay-link:hover {
+            background-color: #bae6fd;
+        }
+
+        /* 내 위치 파란 점 마커 커스텀 */
+        .my-location-marker {
+            width: 16px;
+            height: 16px;
+            background-color: #2563eb;
+            border: 3px solid white;
+            border-radius: 50%;
+            box-shadow: 0 0 8px rgba(37, 99, 235, 0.6);
+            animation: pulse 2s infinite;
+        }
+
+        @keyframes pulse {
+            0% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.7); }
+            70% { transform: scale(1); box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+            100% { transform: scale(0.95); box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="header">
+        <h1>🏊‍♂️ Swim~Swim~</h1>
+    </div>
+
+    <div class="tab-container">
+        <button id="tabPool" class="tab-button active" onclick="switchCategory('수영장')">🌊 수영장</button>
+        <button id="tabWaterpark" class="tab-button" onclick="switchCategory('워터파크')">🛟 워터파크</button>
+    </div>
+
+    <div id="map"></div>
+
+    <script type="text/javascript" src="https://dapi.kakao.com/v2/maps/sdk.js?appkey=c1097e089225f69cff2940268579bb2f&libraries=services"></script>
+    
+    <script>
+        // 전역 변수 설정
+        let map;
+        let placeService;
+        let currentOverlay = null; // 현재 열려있는 말풍선 저장
+        let activeMarkers = []; // 화면에 표시된 마커들을 담는 배열
+        let currentLat = 37.566826; // 기본 위도 (서울시청)
+        let currentLng = 126.9786567; // 기본 경도
+        let currentKeyword = '수영장'; // 기본 검색 키워드
+
+        // 지도 초기화 함수
+        function initMap() {
+            const mapContainer = document.getElementById('map');
+            const mapOptions = {
+                center: new kakao.maps.LatLng(currentLat, currentLng),
+                level: 5
+            };
+
+            // 카카오 맵 객체 생성
+            map = new kakao.maps.Map(mapContainer, mapOptions);
+            placeService = new kakao.maps.services.Places();
+
+            // 사용자의 현재 위치 가져오기 시도
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    currentLat = position.coords.latitude;
+                    currentLng = position.coords.longitude;
+                    const currentPos = new kakao.maps.LatLng(currentLat, currentLng);
+                    
+                    map.setCenter(currentPos); // 중심지를 현재 위치로
+                    showMyLocation(currentPos); // 내 위치 파란 점 표시
+                    searchPlaces(); // 주변 장소 검색 실행
+                }, function() {
+                    // 위치 수락 안 하거나 차단 시 기본 서울 위치로 검색
+                    searchPlaces();
+                });
+            } else {
+                searchPlaces();
+            }
+
+            // 지도가 이동되거나 확대/축소될 때 중심점 기준으로 다시 검색하기
+            kakao.maps.event.addListener(map, 'idle', searchPlaces);
+        }
+
+        // 내 위치를 파란색 점 애니메이션 마커로 표시
+        function showMyLocation(position) {
+            const content = '<div class="my-location-marker"></div>';
+            const customOverlay = new kakao.maps.CustomOverlay({
+                position: position,
+                content: content,
+                xAnchor: 0.5,
+                yAnchor: 0.5
+            });
+            customOverlay.setMap(map);
+        }
+
+        // 탭 전환 함수
+        function switchCategory(keyword) {
+            currentKeyword = keyword;
+
+            // 버튼 디자인 활성화 토글
+            document.getElementById('tabPool').classList.toggle('active', keyword === '수영장');
+            document.getElementById('tabWaterpark').classList.toggle('active', keyword === '워터파크');
+
+            // 기존 말풍선 닫기
+            if (currentOverlay) {
+                currentOverlay.setMap(null);
+            }
+
+            // 새로운 키워드로 검색 실행
+            searchPlaces();
+        }
+
+        // 카카오 지도 장소 키워드 검색 호출
+        function searchPlaces() {
+            if (!placeService) return;
+
+            // 현재 지도 중심점 기준으로 주변 5km 이내의 키워드 검색
+            placeService.keywordSearch(currentKeyword, placesSearchCB, {
+                location: map.getCenter(),
+                radius: 5000,
+                useMapBounds: true
+            });
+        }
+
+        // 장소 검색 완료 시 실행되는 콜백 함수
+        function placesSearchCB(data, status, pagination) {
+            if (status === kakao.maps.services.Status.OK) {
+                // 기존 마커 완전히 지우기
+                removeExistingMarkers();
+                
+                // 검색된 장소에 마커 그리기
+                for (let i = 0; i < data.length; i++) {
+                    displayMarker(data[i]);
+                }
+            }
+        }
+
+        // 기존 마커 배열 삭제 함수
+        function removeExistingMarkers() {
+            for (let i = 0; i < activeMarkers.length; i++) {
+                activeMarkers[i].setMap(null);
+            }
+            activeMarkers = [];
+        }
+
+        // 마커 생성 및 클릭 이벤트 바인딩
+        function displayMarker(place) {
+            // 카테고리별 마커 색상 이미지 설정
+            // 수영장: 깊은 파란색 마커, 워터파크: 주황/하늘색 놀이시설 마커
+            let markerImageUrl = 'https://t1.daumcdn.net/localimg/localimages/07/mapapidoc/marker_number_blue.png'; 
+            if (currentKeyword === '워터파크') {
+                markerImageUrl = 'https://t1.daumcdn.net/mapwin/images/marker/bg_marker_amuse.png'; 
+            }
+
+            const imageSize = new kakao.maps.Size(36, 37);
+            const markerImage = new kakao.maps.MarkerImage(markerImageUrl, imageSize);
+
+            const marker = new kakao.maps.Marker({
+                map: map,
+                position: new kakao.maps.LatLng(place.y, place.x),
+                image: markerImage
+            });
+
+            // 생성된 마커 기록해두기
+            activeMarkers.push(marker);
+
+            // 마커 클릭 시 커스텀 말풍선(오버레이) 표시 이벤트
+            kakao.maps.event.addListener(marker, 'click', function() {
+                if (currentOverlay) {
+                    currentOverlay.setMap(null); // 이전에 열려있던 오버레이 닫기
+                }
+
+                const phoneNumber = place.phone ? place.phone : '번호 없음';
+                
+                // 귀여운 커스텀 HTML 말풍선 구성
+                const content = `
+                    <div class="custom-overlay">
+                        <div class="overlay-title">${place.place_name}</div>
+                        <div class="overlay-phone">📞 ${phoneNumber}</div>
+                        <a href="${place.place_url}" target="_blank" class="overlay-link">카카오맵 보기 ↗</a>
+                    </div>
+                `;
+
+                const overlay = new kakao.maps.CustomOverlay({
+                    content: content,
+                    position: marker.getPosition(),
+                    xAnchor: 0.5,
+                    yAnchor: 1.0
+                });
+
+                overlay.setMap(map);
+                currentOverlay = overlay; // 현재 오버레이 상태 업데이트
+            });
+        }
+
+        // 페이지 로드 시 카카오 API가 정상 로드되었으면 맵 실행
+        window.onload = function() {
+            if (typeof kakao !== 'undefined' && kakao.maps) {
+                initMap();
+            } else {
+                alert("카카오 지도 API를 불러오지 못했습니다. 앱 키와 플랫폼 도메인 설정을 확인해 주세요!");
+            }
+        };
+    </script>
+</body>
+</html>
